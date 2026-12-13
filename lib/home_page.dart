@@ -1,0 +1,185 @@
+import 'package:flutter/material.dart';
+import 'period_view.dart';
+import 'usage_service.dart';
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
+  int _index = 0;
+  bool? _allowed; // null یعنی در حال بررسی
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // وقتی کاربر از تنظیمات برمی‌گردد، دوباره اجازه را بررسی می‌کنیم
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final ok = await UsageService.hasPermission();
+    if (!mounted) return;
+    if (_allowed != ok) setState(() => _allowed = ok);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    if (_allowed == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_allowed == false) {
+      return _PermissionView(onOpen: UsageService.openSettings);
+    }
+
+    return Scaffold(
+      extendBody: true,
+      body: SafeArea(
+        bottom: false,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: KeyedSubtree(
+            key: ValueKey(_index),
+            child: PeriodView(period: Period.values[_index]),
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Container(
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.10),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(28),
+              child: NavigationBar(
+                height: 68,
+                elevation: 0,
+                backgroundColor: Colors.transparent,
+                selectedIndex: _index,
+                onDestinationSelected: (i) => setState(() => _index = i),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.today_outlined),
+                    selectedIcon: Icon(Icons.today_rounded),
+                    label: 'روزانه',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.view_week_outlined),
+                    selectedIcon: Icon(Icons.view_week_rounded),
+                    label: 'هفتگی',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    selectedIcon: Icon(Icons.calendar_month_rounded),
+                    label: 'ماهانه',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// صفحه‌ای که اجازه‌ی دسترسی را از کاربر می‌خواهد
+class _PermissionView extends StatelessWidget {
+  final VoidCallback onOpen;
+  const _PermissionView({required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [scheme.primary, scheme.tertiary],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.insights_rounded,
+                    size: 54,
+                    color: scheme.onPrimary,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                Text(
+                  'یک اجازه‌ی کوچک لازم است',
+                  style: Theme.of(context)
+                      .textTheme
+                      .headlineSmall
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'برای نمایش مصرف اینترنت، اپ به «دسترسی به میزان استفاده» نیاز دارد. '
+                  'فقط آمار حجم مصرف خوانده می‌شود و هیچ اطلاعات دیگری جمع‌آوری نمی‌شود.\n\n'
+                  'روی دکمه‌ی پایین بزن، اپ «مصرف اینترنت» را پیدا کن و آن را روشن کن.',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 28),
+                FilledButton.icon(
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.settings_rounded),
+                  label: const Text('رفتن به تنظیمات'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 28,
+                      vertical: 16,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
