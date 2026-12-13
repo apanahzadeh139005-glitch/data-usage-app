@@ -5,6 +5,8 @@ import android.app.usage.NetworkStats
 import android.app.usage.NetworkStatsManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
@@ -13,6 +15,7 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
 
@@ -39,6 +42,10 @@ class MainActivity : FlutterActivity() {
                         val end = (call.argument<Number>("end") ?: 0).toLong()
                         runInBackground(result) { summary(start, end) }
                     }
+                    "getIcon" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        runInBackground(result) { iconBytes(pkg) }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -54,6 +61,23 @@ class MainActivity : FlutterActivity() {
                 runOnUiThread { result.error("ERR", e.message, null) }
             }
         }.start()
+    }
+
+    // آیکون یک اپ به شکل عکس PNG
+    private fun iconBytes(pkg: String): ByteArray {
+        return try {
+            val drawable = packageManager.getApplicationIcon(pkg)
+            val size = 96
+            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        } catch (e: Exception) {
+            ByteArray(0)
+        }
     }
 
     // آیا کاربر «دسترسی به میزان استفاده» را داده است؟

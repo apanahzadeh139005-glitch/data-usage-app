@@ -41,21 +41,30 @@ String toFa(String input) {
   return out;
 }
 
-/// نوشتن حجم به شکل خوانا، مثلاً ۱٫۲ گیگابایت
-String formatBytes(int bytes) {
+/// نوشتن حجم به شکل خوانا (فارسی یا انگلیسی)
+String formatBytes(int bytes, {bool fa = true}) {
   const kb = 1024;
   const mb = kb * 1024;
   const gb = mb * 1024;
 
-  String text;
+  String number;
+  String unit;
   if (bytes >= gb) {
-    text = '${(bytes / gb).toStringAsFixed(2)} گیگابایت';
+    number = (bytes / gb).toStringAsFixed(2);
+    unit = fa ? 'گیگابایت' : 'GB';
   } else if (bytes >= mb) {
-    text = '${(bytes / mb).toStringAsFixed(1)} مگابایت';
+    number = (bytes / mb).toStringAsFixed(1);
+    unit = fa ? 'مگابایت' : 'MB';
   } else if (bytes >= kb) {
-    text = '${(bytes / kb).toStringAsFixed(0)} کیلوبایت';
+    number = (bytes / kb).toStringAsFixed(0);
+    unit = fa ? 'کیلوبایت' : 'KB';
   } else {
-    text = '$bytes بایت';
+    number = '$bytes';
+    unit = fa ? 'بایت' : 'B';
   }
-  return toFa(text).replaceAll('.', '٫');
+
+  if (fa) {
+    return '${toFa(number).replaceAll('.', '٫')} $unit';
+  }
+  return '$number $unit';
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'l10n.dart';
 import 'period_view.dart';
 import 'usage_service.dart';
 
@@ -73,7 +74,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(28),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.10),
+                  color: Colors.black.withValues(alpha: 0.10),
                   blurRadius: 20,
                   offset: const Offset(0, 6),
                 ),
@@ -87,21 +88,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 backgroundColor: Colors.transparent,
                 selectedIndex: _index,
                 onDestinationSelected: (i) => setState(() => _index = i),
-                destinations: const [
+                destinations: [
                   NavigationDestination(
-                    icon: Icon(Icons.today_outlined),
-                    selectedIcon: Icon(Icons.today_rounded),
-                    label: 'روزانه',
+                    icon: const Icon(Icons.today_outlined),
+                    selectedIcon: const Icon(Icons.today_rounded),
+                    label: tr(context, 'روزانه', 'Daily'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.view_week_outlined),
-                    selectedIcon: Icon(Icons.view_week_rounded),
-                    label: 'هفتگی',
+                    icon: const Icon(Icons.view_week_outlined),
+                    selectedIcon: const Icon(Icons.view_week_rounded),
+                    label: tr(context, 'هفتگی', 'Weekly'),
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.calendar_month_outlined),
-                    selectedIcon: Icon(Icons.calendar_month_rounded),
-                    label: 'ماهانه',
+                    icon: const Icon(Icons.calendar_month_outlined),
+                    selectedIcon: const Icon(Icons.calendar_month_rounded),
+                    label: tr(context, 'ماهانه', 'Monthly'),
                   ),
                 ],
               ),
@@ -148,7 +149,8 @@ class _PermissionView extends StatelessWidget {
                 ),
                 const SizedBox(height: 28),
                 Text(
-                  'یک اجازه‌ی کوچک لازم است',
+                  tr(context, 'یک اجازه‌ی کوچک لازم است',
+                      'One small permission is needed'),
                   style: Theme.of(context)
                       .textTheme
                       .headlineSmall
@@ -157,9 +159,15 @@ class _PermissionView extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'برای نمایش مصرف اینترنت، اپ به «دسترسی به میزان استفاده» نیاز دارد. '
-                  'فقط آمار حجم مصرف خوانده می‌شود و هیچ اطلاعات دیگری جمع‌آوری نمی‌شود.\n\n'
-                  'روی دکمه‌ی پایین بزن، اپ «مصرف اینترنت» را پیدا کن و آن را روشن کن.',
+                  tr(
+                    context,
+                    'برای نمایش مصرف اینترنت، اپ به «دسترسی به میزان استفاده» نیاز دارد. '
+                        'فقط آمار حجم مصرف خوانده می‌شود و هیچ اطلاعات دیگری جمع‌آوری نمی‌شود.\n\n'
+                        'روی دکمه‌ی پایین بزن، اپ «مصرف اینترنت» را پیدا کن و آن را روشن کن.',
+                    'To show your data usage, the app needs "Usage access". '
+                        'Only data usage statistics are read, nothing else is collected.\n\n'
+                        'Tap the button below, find the "Data Usage" app and turn it on.',
+                  ),
                   style: Theme.of(context).textTheme.bodyLarge,
                   textAlign: TextAlign.center,
                 ),
@@ -167,7 +175,7 @@ class _PermissionView extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onOpen,
                   icon: const Icon(Icons.settings_rounded),
-                  label: const Text('رفتن به تنظیمات'),
+                  label: Text(tr(context, 'رفتن به تنظیمات', 'Open settings')),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 28,

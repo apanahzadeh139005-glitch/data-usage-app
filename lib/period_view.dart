@@ -1,7 +1,10 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+import 'app_icon.dart';
+import 'l10n.dart';
 import 'models.dart';
+import 'settings_page.dart';
 import 'usage_service.dart';
 
 enum Period { daily, weekly, monthly }
@@ -14,17 +17,25 @@ class _Bucket {
   const _Bucket(this.start, this.end, this.label, this.title);
 }
 
-const _shortWeek = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+const _shortWeekFa = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+const _weekEn = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _monthEn = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
 
 // هفته‌ی ایرانی از شنبه شروع می‌شود (شنبه = ۰)
 int _persianWeekOffset(DateTime d) => (d.weekday + 1) % 7;
+
+// هفته‌ی انگلیسی از دوشنبه شروع می‌شود
+int _mondayWeekOffset(DateTime d) => d.weekday - 1;
 
 DateTime _toGregorian(Jalali j) {
   final g = j.toDateTime();
   return DateTime(g.year, g.month, g.day);
 }
 
-List<_Bucket> _buildBuckets(Period period) {
+List<_Bucket> _buildBuckets(Period period, bool fa) {
   final now = DateTime.now();
   final today = DateTime(now.year, now.month, now.day);
   final list = <_Bucket>[];
@@ -33,44 +44,60 @@ List<_Bucket> _buildBuckets(Period period) {
     for (var i = 7; i >= 0; i--) {
       final day = DateTime(today.year, today.month, today.day - i);
       final next = DateTime(today.year, today.month, today.day - i + 1);
-      final j = Jalali.fromDateTime(day);
-      final f = j.formatter;
-      final dayNum = toFa('${j.day}');
-      final title = i == 0
-          ? 'امروز'
-          : i == 1
-              ? 'دیروز'
-              : '${f.wN} $dayNum ${f.mN}';
-      list.add(_Bucket(
-        day,
-        i == 0 ? now : next,
-        '${_shortWeek[_persianWeekOffset(day)]}\n$dayNum',
-        title,
-      ));
+      final end = i == 0 ? now : next;
+      if (fa) {
+        final j = Jalali.fromDateTime(day);
+        final f = j.formatter;
+        final dayNum = toFa('${j.day}');
+        final title = i == 0
+            ? 'امروز'
+            : i == 1
+                ? 'دیروز'
+                : '${f.wN} $dayNum ${f.mN}';
+        list.add(_Bucket(
+          day,
+          end,
+          '${_shortWeekFa[_persianWeekOffset(day)]}\n$dayNum',
+          title,
+        ));
+      } else {
+        final wd = _weekEn[day.weekday - 1];
+        final title = i == 0
+            ? 'Today'
+            : i == 1
+                ? 'Yesterday'
+                : '$wd, ${_monthEn[day.month - 1]} ${day.day}';
+        list.add(_Bucket(day, end, '$wd\n${day.day}', title));
+      }
     }
   } else if (period == Period.weekly) {
-    final weekStart = DateTime(
-      today.year,
-      today.month,
-      today.day - _persianWeekOffset(today),
-    );
+    final offset = fa ? _persianWeekOffset(today) : _mondayWeekOffset(today);
+    final weekStart = DateTime(today.year, today.month, today.day - offset);
     for (var i = 7; i >= 0; i--) {
       final s = DateTime(weekStart.year, weekStart.month, weekStart.day - 7 * i);
       final e = DateTime(s.year, s.month, s.day + 7);
       final last = DateTime(s.year, s.month, s.day + 6);
-      final js = Jalali.fromDateTime(s);
-      final je = Jalali.fromDateTime(last);
-      final title = i == 0
-          ? 'این هفته'
-          : '${toFa('${js.day}')} ${js.formatter.mN} تا ${toFa('${je.day}')} ${je.formatter.mN}';
-      list.add(_Bucket(
-        s,
-        i == 0 ? now : e,
-        '${toFa('${js.day}')}\n${js.formatter.mN}',
-        title,
-      ));
+      final end = i == 0 ? now : e;
+      if (fa) {
+        final js = Jalali.fromDateTime(s);
+        final je = Jalali.fromDateTime(last);
+        final title = i == 0
+            ? 'این هفته'
+            : '${toFa('${js.day}')} ${js.formatter.mN} تا ${toFa('${je.day}')} ${je.formatter.mN}';
+        list.add(_Bucket(
+          s,
+          end,
+          '${toFa('${js.day}')}\n${js.formatter.mN}',
+          title,
+        ));
+      } else {
+        final title = i == 0
+            ? 'This week'
+            : '${_monthEn[s.month - 1]} ${s.day} – ${_monthEn[last.month - 1]} ${last.day}';
+        list.add(_Bucket(s, end, '${s.day}\n${_monthEn[s.month - 1]}', title));
+      }
     }
-  } else {
+  } else if (fa) {
     final jn = Jalali.fromDateTime(today);
     var y = jn.year;
     var m = jn.month;
@@ -100,6 +127,34 @@ List<_Bucket> _buildBuckets(Period period) {
       m = nm;
       y = ny;
     }
+  } else {
+    var y = today.year;
+    var m = today.month;
+    for (var k = 0; k < 5; k++) {
+      m--;
+      if (m == 0) {
+        m = 12;
+        y--;
+      }
+    }
+    for (var i = 5; i >= 0; i--) {
+      var ny = y;
+      var nm = m + 1;
+      if (nm == 13) {
+        nm = 1;
+        ny++;
+      }
+      final s = DateTime(y, m, 1);
+      final e = DateTime(ny, nm, 1);
+      list.add(_Bucket(
+        s,
+        i == 0 ? now : e,
+        _monthEn[m - 1],
+        i == 0 ? 'This month' : '${_monthEn[m - 1]} $y',
+      ));
+      m = nm;
+      y = ny;
+    }
   }
   return list;
 }
@@ -113,22 +168,30 @@ class PeriodView extends StatefulWidget {
 }
 
 class _PeriodViewState extends State<PeriodView> {
-  late List<_Bucket> _buckets;
+  List<_Bucket> _buckets = [];
   List<int> _totals = [];
   int _selected = 0;
   UsageSummary? _summary;
   bool _loadingChart = true;
+  bool? _fa;
 
   @override
-  void initState() {
-    super.initState();
-    _buckets = _buildBuckets(widget.period);
-    _selected = _buckets.length - 1;
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final fa = isFaOf(context);
+    if (_fa != fa) {
+      _fa = fa;
+      _buckets = _buildBuckets(widget.period, fa);
+      _selected = _buckets.length - 1;
+      _summary = null;
+      _totals = [];
+      _loadingChart = true;
+      _load();
+    }
   }
 
   Future<void> _load() async {
-    _buckets = _buildBuckets(widget.period);
+    _buckets = _buildBuckets(widget.period, _fa ?? true);
     final results = await Future.wait(
       _buckets.map((b) => UsageService.getTotals(b.start, b.end)),
     );
@@ -160,41 +223,66 @@ class _PeriodViewState extends State<PeriodView> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final fa = isFaOf(context);
     final bucket = _buckets[_selected];
 
     final pageTitle = switch (widget.period) {
-      Period.daily => 'مصرف روزانه',
-      Period.weekly => 'مصرف هفتگی',
-      Period.monthly => 'مصرف ماهانه',
+      Period.daily => tr(context, 'مصرف روزانه', 'Daily usage'),
+      Period.weekly => tr(context, 'مصرف هفتگی', 'Weekly usage'),
+      Period.monthly => tr(context, 'مصرف ماهانه', 'Monthly usage'),
     };
     final hint = switch (widget.period) {
-      Period.daily => 'امروز و ۷ روز قبل',
-      Period.weekly => '۸ هفته‌ی اخیر',
-      Period.monthly => '۶ ماه اخیر',
+      Period.daily =>
+        tr(context, 'امروز و ۷ روز قبل', 'Today and the previous 7 days'),
+      Period.weekly => tr(context, '۸ هفته‌ی اخیر', 'Last 8 weeks'),
+      Period.monthly => tr(context, '۶ ماه اخیر', 'Last 6 months'),
     };
 
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
         children: [
-          Text(
-            pageTitle,
-            style: text.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            hint,
-            style: text.bodyMedium?.copyWith(
-              color: scheme.onSurface.withValues(alpha: 0.6),
-            ),
+          Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              IconButton.filledTonal(
+                tooltip: tr(context, 'تنظیمات', 'Settings'),
+                icon: const Icon(Icons.settings_rounded),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SettingsPage()),
+                  );
+                },
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pageTitle,
+                      style: text.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hint,
+                      style: text.bodyMedium?.copyWith(
+                        color: scheme.onSurface.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 18),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
             child: _SummaryCard(
-              key: ValueKey('$_selected-${_summary != null}'),
+              key: ValueKey('$_selected-${_summary != null}-$fa'),
               title: bucket.title,
               summary: _summary,
             ),
@@ -210,7 +298,7 @@ class _PeriodViewState extends State<PeriodView> {
           ),
           const SizedBox(height: 24),
           Text(
-            'مصرف برنامه‌ها',
+            tr(context, 'مصرف برنامه‌ها', 'Apps usage'),
             style: text.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
@@ -221,7 +309,7 @@ class _PeriodViewState extends State<PeriodView> {
   }
 
   Widget _chart(ColorScheme scheme) {
-    if (_loadingChart) {
+    if (_loadingChart || _buckets.isEmpty) {
       return const SizedBox(
         height: 210,
         child: Center(child: CircularProgressIndicator()),
@@ -300,8 +388,8 @@ class _PeriodViewState extends State<PeriodView> {
                     width: 20,
                     borderRadius: BorderRadius.circular(8),
                     gradient: sel
-                        ? LinearGradient(
-                            colors: const [Color(0xFF5B6CFF), Color(0xFF8E54E9)],
+                        ? const LinearGradient(
+                            colors: [Color(0xFF5B6CFF), Color(0xFF8E54E9)],
                             begin: Alignment.bottomCenter,
                             end: Alignment.topCenter,
                           )
@@ -336,7 +424,7 @@ class _PeriodViewState extends State<PeriodView> {
         padding: const EdgeInsets.all(32),
         child: Center(
           child: Text(
-            'مصرفی ثبت نشده است',
+            tr(context, 'مصرفی ثبت نشده است', 'No usage recorded'),
             style: text.bodyLarge?.copyWith(
               color: scheme.onSurface.withValues(alpha: 0.6),
             ),
@@ -350,7 +438,7 @@ class _PeriodViewState extends State<PeriodView> {
       children: [
         for (var i = 0; i < count; i++)
           _AppTile(
-            key: ValueKey('${bucketKey(i)}-${apps[i].packageName}'),
+            key: ValueKey('$_selected-${apps[i].packageName}'),
             app: apps[i],
             index: i,
             fraction: apps[i].total / top,
@@ -358,8 +446,6 @@ class _PeriodViewState extends State<PeriodView> {
       ],
     );
   }
-
-  String bucketKey(int i) => '$_selected';
 }
 
 class _SummaryCard extends StatelessWidget {
@@ -370,6 +456,7 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = summary;
+    final fa = isFaOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(22),
@@ -400,7 +487,7 @@ class _SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            s == null ? '...' : formatBytes(s.total),
+            s == null ? '...' : formatBytes(s.total, fa: fa),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 34,
@@ -413,16 +500,16 @@ class _SummaryCard extends StatelessWidget {
               Expanded(
                 child: _Pill(
                   icon: Icons.signal_cellular_alt_rounded,
-                  label: 'سیم‌کارت',
-                  value: s == null ? '...' : formatBytes(s.mobile),
+                  label: tr(context, 'سیم‌کارت', 'Mobile'),
+                  value: s == null ? '...' : formatBytes(s.mobile, fa: fa),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _Pill(
                   icon: Icons.wifi_rounded,
-                  label: 'وای‌فای',
-                  value: s == null ? '...' : formatBytes(s.wifi),
+                  label: tr(context, 'وای‌فای', 'Wi-Fi'),
+                  value: s == null ? '...' : formatBytes(s.wifi, fa: fa),
                 ),
               ),
             ],
@@ -442,7 +529,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(18),
@@ -450,7 +537,7 @@ class _Pill extends StatelessWidget {
       child: Row(
         children: [
           Icon(icon, color: Colors.white, size: 22),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -463,14 +550,18 @@ class _Pill extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
                   ),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -502,11 +593,26 @@ class _AppTile extends StatelessWidget {
     Color(0xFFE84393),
   ];
 
+  String _displayName(BuildContext context) {
+    final pkg = app.packageName;
+    if (pkg == 'removed') {
+      return tr(context, 'برنامه‌های حذف‌شده', 'Removed apps');
+    }
+    if (pkg == 'tethering') {
+      return tr(context, 'اشتراک‌گذاری اینترنت (هات‌اسپات)', 'Hotspot (tethering)');
+    }
+    if (pkg.startsWith('uid_')) {
+      return '${tr(context, 'سیستم', 'System')} (${pkg.substring(4)})';
+    }
+    return app.name.isEmpty ? pkg : app.name;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final fa = isFaOf(context);
     final color = _colors[app.packageName.hashCode.abs() % _colors.length];
-    final name = app.name.isEmpty ? app.packageName : app.name;
+    final name = _displayName(context);
     final letter = name.isEmpty ? '?' : name.characters.first.toUpperCase();
     final delay = (index * 40).clamp(0, 400);
 
@@ -534,6 +640,7 @@ class _AppTile extends StatelessWidget {
           children: [
             CircleAvatar(
               radius: 24,
+              foregroundImage: AppIconProvider(app.packageName),
               backgroundColor: color.withValues(alpha: 0.15),
               child: Text(
                 letter,
@@ -561,7 +668,7 @@ class _AppTile extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        formatBytes(app.total),
+                        formatBytes(app.total, fa: fa),
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: color,
@@ -588,7 +695,7 @@ class _AppTile extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        'سیم‌کارت: ${formatBytes(app.mobile)}',
+                        '${tr(context, 'سیم‌کارت', 'Mobile')}: ${formatBytes(app.mobile, fa: fa)}',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: scheme.onSurface.withValues(alpha: 0.6),
@@ -596,7 +703,7 @@ class _AppTile extends StatelessWidget {
                       ),
                       const Spacer(),
                       Text(
-                        'وای‌فای: ${formatBytes(app.wifi)}',
+                        '${tr(context, 'وای‌فای', 'Wi-Fi')}: ${formatBytes(app.wifi, fa: fa)}',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: scheme.onSurface.withValues(alpha: 0.6),
