@@ -1,210 +1,120 @@
-package com.example.data_usage_app
+package com.aura.aura_music
 
-import android.app.AppOpsManager
-import android.app.usage.NetworkStats
-import android.app.usage.NetworkStatsManager
-import android.content.Context
-import android.content.Intent
+import android.content.ContentUris
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.net.ConnectivityManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.os.Process
-import android.provider.Settings
-import io.flutter.embedding.android.FlutterActivity
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.util.Size
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity() {
+class MainActivity : AudioServiceActivity() {
 
-    private val channelName = "data_usage_app/native"
-    private val labelCache = HashMap<Int, Pair<String, String>>()
+    private val executor = Executors.newFixedThreadPool(2)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "aura/media")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "hasPermission" -> result.success(hasUsagePermission())
-                    "openSettings" -> {
-                        openUsageSettings()
-                        result.success(null)
+                    "querySongs" -> executor.execute {
+                        try {
+                            val songs = querySongs()
+                            mainHandler.post { result.success(songs) }
+                        } catch (e: Exception) {
+                            mainHandler.post { result.error("QUERY_FAILED", e.message, null) }
+                        }
                     }
-                    "getTotals" -> {
-                        val start = (call.argument<Number>("start") ?: 0).toLong()
-                        val end = (call.argument<Number>("end") ?: 0).toLong()
-                        runInBackground(result) { totals(start, end) }
-                    }
-                    "getSummary" -> {
-                        val start = (call.argument<Number>("start") ?: 0).toLong()
-                        val end = (call.argument<Number>("end") ?: 0).toLong()
-                        runInBackground(result) { summary(start, end) }
-                    }
-                    "getIcon" -> {
-                        val pkg = call.argument<String>("package") ?: ""
-                        runInBackground(result) { iconBytes(pkg) }
+                    "artwork" -> {
+                        val id = call.argument<Number>("id")?.toLong() ?: 0L
+                        val albumId = call.argument<Number>("albumId")?.toLong() ?: 0L
+                        val size = call.argument<Number>("size")?.toInt() ?: 200
+                        executor.execute {
+                            val bytes = loadArtwork(id, albumId, size)
+                            mainHandler.post { result.success(bytes) }
+                        }
                     }
                     else -> result.notImplemented()
                 }
             }
     }
 
-    // کارهای سنگین را در پس‌زمینه انجام می‌دهیم تا اپ قفل نکند
-    private fun runInBackground(result: MethodChannel.Result, work: () -> Any) {
-        Thread {
-            try {
-                val data = work()
-                runOnUiThread { result.success(data) }
-            } catch (e: Exception) {
-                runOnUiThread { result.error("ERR", e.message, null) }
-            }
-        }.start()
-    }
-
-    // آیکون یک اپ به شکل عکس PNG
-    private fun iconBytes(pkg: String): ByteArray {
-        return try {
-            val drawable = packageManager.getApplicationIcon(pkg)
-            val size = 96
-            val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, size, size)
-            drawable.draw(canvas)
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            out.toByteArray()
-        } catch (e: Exception) {
-            ByteArray(0)
-        }
-    }
-
-    // آیا کاربر «دسترسی به میزان استفاده» را داده است؟
-    @Suppress("DEPRECATION")
-    private fun hasUsagePermission(): Boolean {
-        val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                packageName
-            )
-        } else {
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                packageName
-            )
-        }
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
-
-    // باز کردن صفحه‌ی تنظیمات برای دادن اجازه
-    private fun openUsageSettings() {
-        try {
-            val intent = Intent(
-                Settings.ACTION_USAGE_ACCESS_SETTINGS,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
-        } catch (e: Exception) {
-            try {
-                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            } catch (e2: Exception) {
-            }
-        }
-    }
-
-    // مجموع مصرف کل دستگاه در یک بازه
-    private fun deviceTotal(type: Int, start: Long, end: Long): Long {
-        return try {
-            val nsm = getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-            val b = nsm.querySummaryForDevice(type, null, start, end)
-            b.rxBytes + b.txBytes
-        } catch (e: Exception) {
-            0L
-        }
-    }
-
-    // مصرف هر اپ (بر اساس شناسه‌ی uid) در یک بازه
-    private fun perUid(type: Int, start: Long, end: Long): HashMap<Int, Long> {
-        val map = HashMap<Int, Long>()
-        try {
-            val nsm = getSystemService(Context.NETWORK_STATS_SERVICE) as NetworkStatsManager
-            val stats = nsm.querySummary(type, null, start, end)
-            val bucket = NetworkStats.Bucket()
-            while (stats.hasNextBucket()) {
-                stats.getNextBucket(bucket)
-                map[bucket.uid] = (map[bucket.uid] ?: 0L) + bucket.rxBytes + bucket.txBytes
-            }
-            stats.close()
-        } catch (e: Exception) {
-        }
-        return map
-    }
-
-    // پیدا کردن اسم اپ از روی uid
-    @Suppress("DEPRECATION")
-    private fun labelFor(uid: Int): Pair<String, String> {
-        labelCache[uid]?.let { return it }
-        val value: Pair<String, String> = when (uid) {
-            NetworkStats.Bucket.UID_REMOVED -> Pair("removed", "برنامه‌های حذف‌شده")
-            NetworkStats.Bucket.UID_TETHERING -> Pair("tethering", "اشتراک‌گذاری اینترنت (هات‌اسپات)")
-            else -> {
-                val pkgs = packageManager.getPackagesForUid(uid)
-                if (pkgs == null || pkgs.isEmpty()) {
-                    Pair("uid_$uid", "سیستم ($uid)")
-                } else {
-                    val pkg = pkgs[0]
-                    try {
-                        val info = packageManager.getApplicationInfo(pkg, 0)
-                        Pair(pkg, packageManager.getApplicationLabel(info).toString())
-                    } catch (e: Exception) {
-                        Pair(pkg, pkg)
-                    }
-                }
-            }
-        }
-        labelCache[uid] = value
-        return value
-    }
-
-    private fun totals(start: Long, end: Long): HashMap<String, Any> {
-        return hashMapOf<String, Any>(
-            "mobile" to deviceTotal(ConnectivityManager.TYPE_MOBILE, start, end),
-            "wifi" to deviceTotal(ConnectivityManager.TYPE_WIFI, start, end)
+    private fun querySongs(): List<Map<String, Any?>> {
+        val songs = ArrayList<Map<String, Any?>>()
+        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.ALBUM_ID,
+            MediaStore.Audio.Media.IS_RINGTONE,
+            MediaStore.Audio.Media.IS_NOTIFICATION,
+            MediaStore.Audio.Media.IS_ALARM
         )
-    }
 
-    private fun summary(start: Long, end: Long): HashMap<String, Any> {
-        val mobileByUid = perUid(ConnectivityManager.TYPE_MOBILE, start, end)
-        val wifiByUid = perUid(ConnectivityManager.TYPE_WIFI, start, end)
+        contentResolver.query(collection, projection, null, null, null)?.use { c ->
+            val idCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val albumCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+            val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val albumIdCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
+            val ringCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_RINGTONE)
+            val notifCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_NOTIFICATION)
+            val alarmCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.IS_ALARM)
 
-        val uids = HashSet<Int>()
-        uids.addAll(mobileByUid.keys)
-        uids.addAll(wifiByUid.keys)
+            while (c.moveToNext()) {
+                val duration = c.getLong(durCol)
+                if (duration < 30000) continue
+                if (c.getInt(ringCol) == 1 || c.getInt(notifCol) == 1 || c.getInt(alarmCol) == 1) continue
 
-        val apps = ArrayList<HashMap<String, Any>>()
-        for (uid in uids) {
-            val m = mobileByUid[uid] ?: 0L
-            val w = wifiByUid[uid] ?: 0L
-            if (m + w <= 0L) continue
-            val (pkg, name) = labelFor(uid)
-            apps.add(
-                hashMapOf<String, Any>(
-                    "package" to pkg,
-                    "name" to name,
-                    "mobile" to m,
-                    "wifi" to w
-                )
-            )
+                val id = c.getLong(idCol)
+                val uri = ContentUris.withAppendedId(collection, id)
+                val song = HashMap<String, Any?>()
+                song["id"] = id
+                song["title"] = c.getString(titleCol)
+                song["artist"] = c.getString(artistCol)
+                song["album"] = c.getString(albumCol)
+                song["durationMs"] = duration
+                song["albumId"] = c.getLong(albumIdCol)
+                song["uri"] = uri.toString()
+                songs.add(song)
+            }
         }
 
-        return hashMapOf<String, Any>(
-            "mobile" to deviceTotal(ConnectivityManager.TYPE_MOBILE, start, end),
-            "wifi" to deviceTotal(ConnectivityManager.TYPE_WIFI, start, end),
-            "apps" to apps
-        )
+        songs.sortBy { ((it["title"] as String?) ?: "").lowercase() }
+        return songs
+    }
+
+    private fun loadArtwork(id: Long, albumId: Long, size: Int): ByteArray? {
+        return try {
+            val bitmap: Bitmap? = if (Build.VERSION.SDK_INT >= 29) {
+                val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+                contentResolver.loadThumbnail(uri, Size(size, size), null)
+            } else {
+                val uri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }
+            if (bitmap == null) {
+                null
+            } else {
+                val out = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                out.toByteArray()
+            }
+        } catch (e: Exception) {
+            null
+        }
     }
 }

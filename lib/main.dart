@@ -1,53 +1,42 @@
 import 'package:flutter/material.dart';
-import 'home_page.dart';
-import 'l10n.dart';
+import 'player_service.dart';
+import 'songs_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await AppLang.instance.load();
-  runApp(const DataUsageApp());
+  await PlayerService.instance.init();
+  runApp(const AuraApp());
 }
 
-class DataUsageApp extends StatelessWidget {
-  const DataUsageApp({super.key});
+class AuraApp extends StatelessWidget {
+  const AuraApp({super.key});
+
+  ThemeData _buildTheme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final scheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF6C7BFF),
+      brightness: brightness,
+    ).copyWith(surface: dark ? const Color(0xFF1C1E24) : Colors.white);
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor:
+          dark ? const Color(0xFF111318) : const Color(0xFFEEF0F4),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AppLangScope(
-      lang: AppLang.instance,
-      child: Builder(
-        builder: (context) {
-          final fa = isFaOf(context);
-          return MaterialApp(
-            onGenerateTitle: (ctx) => tr(ctx, 'مصرف اینترنت', 'Data Usage'),
-            debugShowCheckedModeBanner: false,
-            theme: ThemeData(
-              useMaterial3: true,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF5B6CFF),
-                brightness: Brightness.light,
-              ),
-              scaffoldBackgroundColor: const Color(0xFFF4F6FB),
-            ),
-            darkTheme: ThemeData(
-              useMaterial3: true,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: const Color(0xFF5B6CFF),
-                brightness: Brightness.dark,
-              ),
-              scaffoldBackgroundColor: const Color(0xFF0F1220),
-            ),
-            themeMode: ThemeMode.system,
-            builder: (context, child) {
-              return Directionality(
-                textDirection: fa ? TextDirection.rtl : TextDirection.ltr,
-                child: child!,
-              );
-            },
-            home: const HomePage(),
-          );
-        },
-      ),
+    return MaterialApp(
+      title: 'Aura Music',
+      debugShowCheckedModeBanner: false,
+      themeMode: ThemeMode.system,
+      theme: _buildTheme(Brightness.light),
+      darkTheme: _buildTheme(Brightness.dark),
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
+      home: const SongsPage(),
     );
   }
 }

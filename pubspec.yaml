@@ -1,17 +1,17 @@
-name: data_usage_app
-description: مانیتور مصرف اینترنت
+name: aura_music
+description: Aura Music player
 publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.6.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  fl_chart: ^0.69.0
-  shamsi_date: ^1.1.1
-  shared_preferences: ^2.3.0
+  just_audio: ^0.10.0
+  audio_service: ^0.18.0
+  permission_handler: ^12.0.0
 
 flutter:
   uses-material-design: true
